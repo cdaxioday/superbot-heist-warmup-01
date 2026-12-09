@@ -7,9 +7,20 @@
 const base = process.env.MAKEFUN_ENV_URL;
 if (!base) throw new Error('MAKEFUN_ENV_URL is not set');
 
+// A proxy or an error page can answer with something that is not JSON; say so plainly instead of letting
+// JSON.parse throw a bare SyntaxError that hides which route broke.
+async function readJson(res, label) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(label + ' answered ' + res.status + ' with a body that is not JSON: ' + text.slice(0, 200));
+  }
+}
+
 async function get(target) {
   const res = await fetch(base + target);
-  const body = await res.json();
+  const body = await readJson(res, 'GET ' + target);
   if (!res.ok) throw new Error('GET ' + target + ' answered ' + res.status + ': ' + JSON.stringify(body));
   return body;
 }
@@ -21,7 +32,7 @@ async function post(target, payload) {
     headers: { 'content-type': 'application/json' },
     body,
   });
-  const answer = await res.json();
+  const answer = await readJson(res, 'POST ' + target);
   if (!res.ok) throw new Error('POST ' + target + ' answered ' + res.status + ': ' + JSON.stringify(answer));
   return answer;
 }
